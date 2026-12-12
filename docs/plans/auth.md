@@ -574,3 +574,41 @@ I'll report what passed and anything that didn't. Steps 5–9 can become `/test`
 - `/sign-in`, `/sign-up` and `/verify-email` pages and the `src/components/auth/*` forms: password field with show/hide, honeypot, "Keep me signed in", resend form, confirm form.
 - Header account slots, popover and drawer changes in `layout.tsx` and `site-header.tsx`.
 - Typecheck, lint, and a visual check with the build-ui checklist (needs `.env.local`).
+
+### Phase 3: UI (done, 2026-12-12; awaiting review and commit)
+
+**Done**
+- Pages, each `container-narrow section-xl` with a `max-w-prose-sm` column, `heading-page`, and `robots: noindex, nofollow`:
+  - `src/app/sign-in/page.tsx`, `src/app/sign-up/page.tsx`;
+  - `src/app/verify-email/page.tsx`: reads `searchParams` inside `<Suspense>` (Cache Components). No token: the resend form. A well-formed token: the confirm form, with the token re-serialized from the parsed parts. A malformed token: "This link is invalid or has expired." plus the resend form. GET never touches the database.
+- `src/components/auth/`:
+  - `password-field.tsx`: uncontrolled (cleared after every submit), show/hide toggle (`aria-pressed`, `aria-controls`), paste allowed, `autoComplete`, optional hint, and an error wired up with `aria-invalid` and `aria-describedby`;
+  - `sign-up-form.tsx`: name, email, password with the NIST hint, honeypot. Each policy rejection gets its own reason and guidance. `limited`, `unavailable` and `error` messages. The "Check your email" result links to `/verify-email`;
+  - `sign-in-form.tsx`: the unified failure message from the plan with a "Resend confirmation email" link, "Keep me signed in" (unchecked by default, `name="remember"`), `limited` and `error` messages;
+  - `confirm-email-form.tsx`: hidden token plus password; `invalid_link` falls back to `InvalidLink` (message plus resend form); `confirmed` (signed in automatically failed) links to sign-in;
+  - `resend-verification-form.tsx`: always the same "If an account … still needs confirming" answer;
+  - `account-menu.tsx`: `AccountMenu` (desktop: signed out, a `link-nav` "Sign in"; signed in, a `btn-icon` `UserIcon` with `popoverTarget` and a native `popover="auto"` panel fixed under the header, showing name, email, a divider and a "Sign out" form) and `MobileAccountLinks` (drawer: "Sign in" and "Create account", or the name and "Sign out"). Server components; the sign-out form posts to the `signOut` action.
+- `src/components/site-header.tsx`: `account` and `mobileAccount` slot props; the `/account` link and the unused `UserIcon` import are gone. The drawer closes on any link or submit-button click inside it (one `onClickCapture`, which also covers the server-rendered slot), replacing the per-link `onClick`s.
+- `src/app/layout.tsx`: both slots are `<Suspense fallback={signed-out}>` around small async server components calling `getCurrentUser()` (memoized per request, so one session read).
+
+**Changes from the plan text**
+- **Name and email fields are uncontrolled with `defaultValue` tracking what was typed**, not controlled inputs. React 19 resets a form after its action runs, and a controlled input whose state didn't change was left blank in the DOM: the email vanished after a failed sign-up, and the browser's `required` check then blocked the next submit. With `defaultValue` kept current, the reset restores the typed value. The password field has no default, so it is still cleared.
+- No redirect away from `/sign-in` and `/sign-up` for signed-in users (not in the plan). The pages still work: signing in again replaces the session.
+
+**Checks run**
+- `npx next typegen` (route types for the new pages), then `npm run typecheck`: pass. `npm run lint`: pass, 0 problems.
+- `npm run db:migrate`: applied `0002_auth_throttle` ("migrations applied successfully"). The database comes from `../.env.local` now.
+- Dev server: `/`, `/sign-in`, `/sign-up`, `/verify-email`, `/verify-email?token=bad` and a well-formed token all return 200, with no errors in the server log.
+- Visual check in headless Chrome (a CDP script, not committed) at 375 px and 1440 px: all pages and states. The header is still transparent over the hero, with "Sign in" in the utilities. Fixed: the show-password toggle was inset 16 px by `btn-sm` padding.
+- End to end against the real database:
+  - sign-up with `password123!`: "too common" with guidance; email and name kept, password cleared, `aria-invalid` set;
+  - valid sign-up: "Check your email"; the `[dev-email]` link → confirm form → correct password → redirected to `/`, header shows the account button;
+  - popover: Enter and Space open it, Esc closes it and focus returns to the button, a click outside dismisses it; sign-out from it → `/`, "Sign in" back, no readable cookie;
+  - drawer at 375 px: a link click closes it; signed in it shows the name and "Sign out", and signing out closes it;
+  - JavaScript disabled: the sign-in form still POSTs, the URL stays `/sign-in` with no fields, and the unified failure message renders.
+- Logs: outside `[dev-email]` lines, 0 matches for the test email, name or password. The only token occurrences are Next's dev request lines (`GET /verify-email?token=…`), the known "tokens in host access logs" open item.
+- The two `ui-check-…@example.com` test accounts were deleted afterwards. Their throttle rows (HMAC keys only) expire on their own.
+
+**Next: Phase 4 (docs and full verification)**
+- `security-review.md`, `database-roles.md` (grant on `auth_throttle`; the migration is applied, the grant is not yet), `CLAUDE.md` and `.env.example` (still behind a permission deny rule here).
+- The full verification list, including `npm run build` and the `auth:generate` drift check with the real env.

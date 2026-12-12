@@ -1,8 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Inter_Tight } from "next/font/google";
+import { Suspense } from "react";
+import { AccountMenu, MobileAccountLinks } from "@/components/auth/account-menu";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { site } from "@/lib/content";
+import { getCurrentUser } from "@/lib/session";
 import "./globals.css";
 
 // Single neutral grotesk for everything; the system uses one weight (400).
@@ -32,7 +35,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to content
         </a>
-        <SiteHeader />
+        <SiteHeader
+          account={
+            <Suspense fallback={<AccountMenu user={null} />}>
+              <HeaderAccount />
+            </Suspense>
+          }
+          mobileAccount={
+            <Suspense fallback={<MobileAccountLinks user={null} />}>
+              <DrawerAccount />
+            </Suspense>
+          }
+        />
         <main id="main" className="flex-1">
           {children}
         </main>
@@ -40,4 +54,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </body>
     </html>
   );
+}
+
+// The session is read at request time, so these stream in behind Suspense
+// (signed-out fallback) and the rest of the layout stays in the static shell.
+// getCurrentUser is memoised per request, so both slots share one read.
+async function HeaderAccount() {
+  return <AccountMenu user={await getCurrentUser()} />;
+}
+
+async function DrawerAccount() {
+  return <MobileAccountLinks user={await getCurrentUser()} />;
 }

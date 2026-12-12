@@ -2,11 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { navigation, site } from "@/lib/content";
-import { BagIcon, CloseIcon, MenuIcon, SearchIcon, UserIcon } from "./icons";
+import { BagIcon, CloseIcon, MenuIcon, SearchIcon } from "./icons";
 
-export function SiteHeader() {
+type SiteHeaderProps = {
+  /** Desktop account control (sign-in link or account menu), streamed in by the layout. */
+  account: ReactNode;
+  /** Account items (<li>) for the bottom of the mobile drawer. */
+  mobileAccount: ReactNode;
+};
+
+export function SiteHeader({ account, mobileAccount }: SiteHeaderProps) {
   const pathname = usePathname();
   const overHero = pathname === "/";
   const [scrolled, setScrolled] = useState(false);
@@ -29,6 +36,12 @@ export function SiteHeader() {
   }, [menuOpen]);
 
   const transparent = overHero && !scrolled && !menuOpen;
+
+  // Close the drawer when any link or submit button inside it is used,
+  // including those in the server-rendered account slot.
+  const closeOnNavigate = (event: MouseEvent<HTMLElement>) => {
+    if ((event.target as Element).closest("a, button[type=submit]")) setMenuOpen(false);
+  };
 
   return (
     <>
@@ -76,9 +89,7 @@ export function SiteHeader() {
             <Link href="/search" className="btn-icon" aria-label="Search">
               <SearchIcon />
             </Link>
-            <Link href="/account" className="btn-icon hidden sm:inline-flex" aria-label="Account">
-              <UserIcon />
-            </Link>
+            <div className="hidden items-center sm:flex">{account}</div>
             <Link href="/cart" className="btn-icon relative" aria-label="Shopping bag, 0 items">
               <BagIcon />
               <span className="absolute right-1.5 top-1.5 text-xs leading-none">0</span>
@@ -97,33 +108,29 @@ export function SiteHeader() {
         aria-hidden={!menuOpen}
         inert={!menuOpen}
       >
-        <nav aria-label="Mobile" className="container-page stack h-full justify-between py-8">
+        <nav
+          aria-label="Mobile"
+          className="container-page stack h-full justify-between py-8"
+          onClickCapture={closeOnNavigate}
+        >
           <ul className="stack gap-5">
             {navigation.map((item) => (
               <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className="link-plain text-2xl"
-                  onClick={() => setMenuOpen(false)}
-                >
+                <Link href={item.href} className="link-plain text-2xl">
                   {item.label}
                 </Link>
               </li>
             ))}
           </ul>
           <ul className="stack gap-3 border-t border-line pt-6 text-base text-muted">
+            {mobileAccount}
             <li>
-              <Link href="/account" className="link-plain" onClick={() => setMenuOpen(false)}>
-                Account
-              </Link>
-            </li>
-            <li>
-              <Link href="/stores" className="link-plain" onClick={() => setMenuOpen(false)}>
+              <Link href="/stores" className="link-plain">
                 Boutiques
               </Link>
             </li>
             <li>
-              <Link href="/help" className="link-plain" onClick={() => setMenuOpen(false)}>
+              <Link href="/help" className="link-plain">
                 Client services
               </Link>
             </li>
