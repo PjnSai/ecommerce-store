@@ -18,6 +18,32 @@ const eslintConfig = defineConfig([
               group: ["@/db", "@/db/*", "@/lib/auth", "@/lib/queries", "**/db/*", "**/lib/auth", "**/lib/queries"],
               message: "Server-only module: load data in a server component or route and pass it as props.",
             },
+            {
+              // Auth internals: secrets, hashing, throttling, logging, email.
+              // Some can't import "server-only" (auth.ts imports them and the
+              // Better Auth CLI refuses it), so this rule is their guard.
+              group: [
+                "@/lib/session",
+                "@/lib/throttle",
+                "@/lib/password-policy",
+                "@/lib/password-hash",
+                "@/lib/auth-log",
+                "@/lib/auth-keys",
+                "@/lib/email",
+                "@/lib/email/*",
+                "@/lib/email-verification",
+                "**/lib/session",
+                "**/lib/throttle",
+                "**/lib/password-policy",
+                "**/lib/password-hash",
+                "**/lib/auth-log",
+                "**/lib/auth-keys",
+                "**/lib/email",
+                "**/lib/email/*",
+                "**/lib/email-verification",
+              ],
+              message: "Server-only auth module: call it from a Server Action or server component and pass results as props.",
+            },
           ],
         },
       ],
