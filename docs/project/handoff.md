@@ -3,7 +3,7 @@
 Read this first in any new chat or Claude Code session. Then read `spec.md`, `roadmap.md`, `progress.md`, and for the current feature its plan in `docs/plans/` (now: `docs/plans/auth.md`, including its Progress section).
 
 ## Where things are
-- Repo: `C:\Users\Pusha\Documents\Coding Practice\eccomerce-store` → github.com/PjnSai/eccomerce-store (branch `main`)
+- Repo: `C:\Users\Pusha\Documents\Coding Practice\ecommerce-store` → github.com/PjnSai/ecommerce-store (branch `main`). Renamed from the misspelt `eccomerce-store` on 2026-12-12; GitHub redirects the old URL.
 - Env: `C:\Users\Pusha\Documents\Coding Practice\.env.local` (outside the repo, never read by Claude). Needs `DATABASE_URL`, `BETTER_AUTH_SECRET` (`npx auth secret`), `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` (both `http://localhost:3000`). Stripe keys get added here later.
 - Database: Neon project, database `neondb`, schema `public`. Tables: categories, products, product_stock, user, session, account, verification, rate_limit, auth_throttle (+ drizzle migrations).
 - Project rules for Claude Code: `CLAUDE.md` (+ `AGENTS.md`). Security record: `docs/security/security-review.md`, `docs/security/database-roles.md`.
