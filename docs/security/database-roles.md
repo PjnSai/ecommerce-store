@@ -22,11 +22,25 @@ GRANT USAGE ON SCHEMA public TO storefront_app;
 -- Catalog: the storefront only reads it.
 GRANT SELECT ON categories, products, product_stock TO storefront_app;
 
--- Better Auth: sessions, accounts, verification and rate limiting are written at runtime.
+-- Better Auth: users (sign-up, email verification, pruning unverified accounts), sessions,
+-- accounts, verification links and rate limiting are written at runtime.
 GRANT SELECT, INSERT, UPDATE, DELETE
   ON "user", session, account, verification, rate_limit
   TO storefront_app;
+
+-- Auth throttles and the failure lock (src/lib/throttle.ts, migration 0002_auth_throttle).
+GRANT SELECT, INSERT, UPDATE, DELETE ON auth_throttle TO storefront_app;
 ```
+
+If the role already exists, run just the `auth_throttle` grant. Check it with:
+
+```sql
+SELECT privilege_type FROM information_schema.role_table_grants
+WHERE grantee = 'storefront_app' AND table_name = 'auth_throttle';
+-- expect DELETE, INSERT, SELECT, UPDATE
+```
+
+Unlocking a locked account (`DELETE FROM auth_throttle WHERE key = …`) is an admin task: run it as the owner role, see the runbook in [`security-review.md`](./security-review.md#runbook-unlock-an-account-until-password-reset-exists).
 
 When orders and cart features arrive, grant only the rights they need. For example, `UPDATE (quantity) ON product_stock` for decrementing stock. Don't grant blanket rights.
 
@@ -44,6 +58,7 @@ On the hosting platform, set **only** `DATABASE_URL` (the `storefront_app` role)
 
 - `npm run db:migrate` still works, because it uses the admin connection.
 - The site loads products, because the app role can `SELECT`.
+- Sign-in works (it writes `auth_throttle` and `session`).
 - With the app connection, `DELETE FROM products;` fails with `permission denied`.
 
 ## Notes

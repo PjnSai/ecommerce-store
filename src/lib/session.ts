@@ -1,6 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/db";
 import { session as sessionTable } from "@/db/schema";
@@ -24,10 +25,15 @@ export type CurrentUser = { name: string; email: string };
 
 /** The signed-in user for this request, or null. Memoised per request. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  // Outside the try: while prerendering, Next interrupts request-time reads by
+  // rejecting headers(), and that must reach Next, not be logged as an auth
+  // error.
+  const requestHeaders = await headers();
   let result: Awaited<ReturnType<typeof auth.api.getSession>>;
   try {
-    result = await auth.api.getSession({ headers: await headers() });
+    result = await auth.api.getSession({ headers: requestHeaders });
   } catch (error) {
+    unstable_rethrow(error);
     // Fail closed: an unreadable session is treated as signed out.
     logAuthEvent("auth.error", { flow: "session", reason: "unexpected", code: errorCode(error) });
     return null;

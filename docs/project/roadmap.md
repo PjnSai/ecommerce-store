@@ -13,14 +13,20 @@ Model guide: planning anything touching auth, payments, stock or admin = **Opus,
 - `/build-ui` skill; New In and collection pages
 - Env moved to `../.env.local` outside the repo
 
-## In progress: Auth (`docs/plans/auth.md`)
+## Done: Auth (`docs/plans/auth.md`)
 - [x] Phase 1 Foundations
 - [x] Phase 2 Server side
-- [x] Phase 3 UI (verified end to end; awaiting commit)
-- [ ] Phase 4 Docs + full verification. Watch for: Better Auth sign-up transactions may fail on the Neon HTTP driver; fix is switching `src/db/index.ts` to `drizzle-orm/neon-serverless` (WebSocket Pool). Owner edits `.env.example` himself (Claude is denied).
+- [x] Phase 3 UI
+- [x] Phase 4 Docs + full verification (awaiting commit). Sign-up worked on the Neon HTTP driver, so no driver switch was needed.
+
+Open items from auth (details in `docs/security/security-review.md` → Authentication → Open items):
+- Owner: add the `.env.example` lines, confirm the `auth_throttle` grant for the app role, delete the test accounts.
+- Not yet verified (needs DB access): stored hash format, hashed verification value, expired link, lock at 100, 30-day absolute timeout, HIBP-down fallback → cover in the tests step.
+- No-JS users get no form messages in production (prerendered shell); decide whether to render auth pages at request time.
+- Confirm the Cyber Essentials wording behind the 8-char deviation.
 
 ## Next steps (in order)
-1. **Tests**: pick a framework with `/test` (Vitest suggested) and turn auth verification steps 5–9 into automated tests. Tests are never weakened to pass.
+1. **Tests**: pick a framework with `/test` (Vitest suggested) and turn auth verification steps 5–9 into automated tests, including the DB-level checks phase 4 couldn't run (hash format, expired link, lock at 100, absolute timeout, HIBP down). Tests are never weakened to pass.
 2. **Optional customer 2FA + passkeys** (Better Auth `twoFactor`/`passkey` plugins), from an account security page. TOTP not SMS.
 3. **Bag + stock limits** (plan mode, Opus high): DB-stored bag per size, server-enforced stock, every Server Action checks the session; UI via `/build-ui`.
 4. **Stripe checkout** (test mode): `claude plugin install stripe@claude-plugins-official`, authenticate via `/plugins` (test mode). Owner puts the Stripe secret key in `../.env.local` himself. Plan mode: server-side order from DB prices, verified webhook, idempotent paid + stock decrement, thank-you page, CSP check.

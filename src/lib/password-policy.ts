@@ -96,6 +96,7 @@ function contextWords(email: string, name: string | undefined): string[] {
   words.add(lowerEmail.replace(/[^\p{L}\p{N}]/gu, ""));
   words.add(local.replace(/[^\p{L}\p{N}]/gu, ""));
   for (const part of local.split(/[._+-]+/)) words.add(part);
+  for (const part of local.split(/[^\p{L}]+/u)) words.add(part); // "jane2024" -> "jane"
   if (name) {
     const lowerName = name.toLowerCase();
     words.add(lowerName.replace(/[^\p{L}\p{N}]/gu, ""));
@@ -111,16 +112,22 @@ const CONTEXT_REMAINDER = 6;
  * True when the password is mostly context words ("Halden2024!", "jane.doe1",
  * "Marsh-Quillon!" for Quillon Marsh): remove every context word it contains
  * and see how little is left.
+ *
+ * Checked in plain and leet-mapped form, with the context words mapped the
+ * same way: otherwise "quillonmarsh199!" (leet: "quillonmarshi99i") would no
+ * longer contain the email's local part "quillonmarsh1".
  */
 function isContextDerived(password: string, email: string, name: string | undefined): boolean {
-  const compact = [...password.toLowerCase()]
-    .map((ch) => LEET[ch] ?? ch)
-    .join("")
-    .replace(/[^\p{L}\p{N}]/gu, "");
-  let rest = compact;
-  const words = contextWords(email, name).sort((a, b) => b.length - a.length);
-  for (const word of words) rest = rest.split(word).join("");
-  return rest.length < compact.length && rest.length < CONTEXT_REMAINDER;
+  const leet = (value: string) => [...value].map((ch) => LEET[ch] ?? ch).join("");
+  const strip = (value: string) => value.replace(/[^\p{L}\p{N}]/gu, "");
+  const plainWords = contextWords(email, name);
+  const words = [...new Set([...plainWords, ...plainWords.map(leet)])].sort((a, b) => b.length - a.length);
+  const lower = password.toLowerCase();
+  return [strip(lower), strip(leet(lower))].some((compact) => {
+    let rest = compact;
+    for (const word of words) rest = rest.split(word).join("");
+    return rest.length < compact.length && rest.length < CONTEXT_REMAINDER;
+  });
 }
 
 const HIBP_RANGE_URL = "https://api.pwnedpasswords.com/range/";

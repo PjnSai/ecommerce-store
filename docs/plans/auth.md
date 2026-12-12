@@ -612,3 +612,81 @@ I'll report what passed and anything that didn't. Steps 5–9 can become `/test`
 **Next: Phase 4 (docs and full verification)**
 - `security-review.md`, `database-roles.md` (grant on `auth_throttle`; the migration is applied, the grant is not yet), `CLAUDE.md` and `.env.example` (still behind a permission deny rule here).
 - The full verification list, including `npm run build` and the `auth:generate` drift check with the real env.
+
+### Phase 4: Docs and full verification (done, 2026-12-12; awaiting review and commit)
+
+**Done**
+- **Redirect for signed-in users** (requested): `/sign-in` and `/sign-up` send signed-in users to `/`. `src/app/_components/redirect-if-signed-in.tsx` calls `getCurrentUser()` and `redirect("/")`. It renders as a sibling of the form inside `<Suspense fallback={null}>`, so the form stays in the static shell and keeps working without JS. When the redirect fires after the shell, Next adds `<meta http-equiv="refresh" content="1;url=/">`, so it works without JS too. It lives under `src/app/`, because components may not import `@/lib/session`.
+- `docs/security/security-review.md`:
+  - row 20 updated;
+  - the OWASP table re-keyed to 2025 IDs and an API 2023 table added;
+  - new **Authentication** section: control mapping, the 8-character deviation record, session values, verification-token design and lifetime, event catalogue, unlock runbook and open items.
+- `docs/security/database-roles.md`: `GRANT SELECT, INSERT, UPDATE, DELETE ON auth_throttle`, plus a check query.
+- `CLAUDE.md`:
+  - the six planned security rules, plus a note on `auth:generate -- --yes`;
+  - `security-schema.ts` added to the architecture notes.
+- `.env.example`: not editable here. The owner adds the lines given in the Phase 4 hand-off message.
+
+**Fixes made during verification**
+- **Context check missed email-derived passwords** (step 5 failed): `quillonmarshr199!` for `quillonmarshr1@example.com` was accepted. `isContextDerived` leet-mapped the password (`1`→`i`, `!`→`i`) but not the context words, so the email's local part no longer matched. It now checks the plain and leet forms against plain and leet words, and also splits the local part at non-letters (`jane2024` → `jane`). Re-checked: 9/9 cases (5 rejected, 4 accepted, including the Phase 1 examples), and the same input over HTTP is now rejected as context.
+- **False `auth.error` events during `next build`.** `getCurrentUser()` called `headers()` inside its `try`. During prerendering, Next interrupts request-time reads by rejecting that promise, and the `catch` logged each one as `auth.error` (56 lines per build). `headers()` is now awaited outside the `try`, and the `catch` starts with `unstable_rethrow`. The build now logs 0 auth events.
+
+**Verification list results**
+1. `npm run typecheck`, `npm run lint`: pass, 0 problems. Probe component importing `@/lib/session` and `@/lib/email`: 2 `no-restricted-imports` errors, probe deleted.
+2. Schema:
+   - `npm run auth:generate -- --yes` loads `auth.ts`. Its only diff is the dropped 3-line header comment (restored with `git checkout`). Without `--yes` it refuses to overwrite in non-interactive mode.
+   - `npm run db:generate`: "No schema changes, nothing to migrate".
+   - `npm run db:migrate`: "migrations applied successfully".
+   - **Grant: not verified.** See "Not verified" below.
+3. `npm run build`: pass. `/sign-in`, `/sign-up`, `/verify-email` and `/` are Partial Prerender; no Suspense or blocking-route errors.
+4. HTTP surface (`next start`): `GET /api/auth/ok` returns 200. These return 404 with `Cache-Control: no-store`: `POST /sign-in/email`, `/sign-up/email`, `/sign-out`, `/send-verification-email`, `/update-user`, `/change-password`, and `GET /get-session`, `/verify-email?token=x`, `/list-sessions`. The `/verify-email` page sends `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow` and `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate`, which closes the Phase 2 open question.
+5. Password policy (no-JS form POSTs to the dev server, so there are no HTML constraints):
+   - 7 code points rejected, 8 accepted;
+   - 128 emoji (256 UTF-16 units) accepted, 129 rejected;
+   - `password123!` rejected as common, `Halden2024!` for context, the email-derived password for context (after the fix), and `correcthorsebatterystaple` as breached;
+   - NFC: an account created with precomposed `é` confirms and then signs in with decomposed `e` + U+0301 (303 redirect).
+6. Verification flow, with links taken only from the `[dev-email]` lines:
+   - sign-up gives "Check your email", and the token isn't in the response;
+   - sign-in before confirming gives the unified failure and issues a new link, after which the old link fails;
+   - two GETs on the link return 200, and the link still works afterwards;
+   - a wrong password on confirm fails;
+   - two parallel confirm POSTs: exactly one 303 (the other "invalid or expired"), and the winner gets a session cookie;
+   - reusing the link fails.
+7. Enumeration and pre-takeover:
+   - sign-up for a new, an unverified-existing and a verified-existing address gives an identical message. Times (ms): new 1073/1053/1069, unverified 1050/1057/1071, verified 1056/1052. This was 3 runs each, not 10, because the 3-per-hour address limit stops more. The verified owner got the `existing-account` email;
+   - resend for an unknown, a verified and an unverified address gives an identical response, and only the unverified address got an email;
+   - sign-in with an unknown email, a wrong password, or as an unverified user with the right password gives the identical message;
+   - pre-takeover: the attacker's link stops working once the victim signs up, the victim's link plus password activates the account, and the attacker's password can't sign in.
+8. Throttles:
+   - per-account sign-in: attempts 1–10 fail normally and the 11th is "Too many attempts" (each attempt from a different IP);
+   - resend per address: the 4th is limited; sign-up per address: the 4th is limited;
+   - per-recipient cap: 5 emails sent, the 6th suppressed, with an `auth.email.suppressed` event.
+9. Sessions:
+   - "Keep me signed in" unchecked: the cookie has no `Max-Age` or `Expires`; checked: `Max-Age=604800`;
+   - `HttpOnly; SameSite=lax`; in production, `__Secure-` prefix plus `Secure`;
+   - sign-out clears the cookie (303), and replaying the old cookie shows signed out, so the row was deleted;
+   - signing in again revokes the previous session.
+10. Production without a provider (`next start`): sign-up and resend log `auth.sign_up.unavailable` (`no_transport`); sign-in and the shop pages still work. The dev-console transport's refusal is in code (`NODE_ENV` check); it wasn't exercised separately.
+11. Logs (dev server, 161 auth JSON lines), excluding `[dev-email]` lines:
+    - 0 matches for the test emails, passwords or names;
+    - 0 tokens in auth events;
+    - all 6 tokens appear only in Next's dev request lines (`GET /verify-email?token=…`), the known open item.
+12. UI: the signed-in redirect works in dev and in production, by meta refresh with no JS. Signed-out users still see the forms. The 375/1440 px visual, drawer and popover checks were done in Phase 3; the pages' markup didn't change apart from the redirect component, which renders nothing.
+
+**Failures and open items found**
+- **No-JS feedback in production.** With JS off, the forms POST correctly and a successful sign-in redirects. But the response is the prerendered static shell (`x-nextjs-prerender: 1`), and the action result (for example `{"status":"failed"}`) is only in the RSC payload, so no message shows. Dev renders it, which is why Phase 3 passed. Fixing it means rendering the auth pages fully at request time, a trade-off to decide later. Recorded in security-review.md.
+- **Dev-only:** one `auth.error` (`FAILED_TO_GET_SESSION`) during a sign-out POST in `next dev`. Next's dev prerender check flagged Better Auth's `new Date()` inside `getSession`, and Better Auth wrapped it, so `unstable_rethrow` can't recognise it. Not seen in `next build` or `next start`.
+
+**Not verified (direct database access was refused in this environment)**
+A one-off script loading `../.env.local` was blocked by the permission classifier, so these need the owner, or a test suite with its own database:
+- the app role grant on `auth_throttle` (query in `database-roles.md`);
+- `account.password` starting with `$scrypt$v=1$N=32768,r=8,p=3$`, plus the time per hash (Phase 1 measured about 287 ms);
+- the `verification.value` being a hash; an expired link (set `expires_at` in the past);
+- the lock: counter at 99, then one failure locks, the correct password is refused, and deleting the row unlocks;
+- the absolute timeout: `created_at` 31 days ago signs out and logs;
+- HIBP blocked → local checks still apply and the unavailable event is logged (needs blocking the host).
+
+**Test data left in the database:** accounts `v4-r1-*@example.com` and `quillonmarshr1@example.com`. Remove them as the owner role:
+`DELETE FROM "user" WHERE email LIKE 'v4-r1-%@example.com' OR email = 'quillonmarshr1@example.com';` (cascades to `account` and `session`; their `auth_throttle` rows hold only HMAC keys and expire on their own).
+
+**Next:** the owner commits Phase 4 and adds the `.env.example` lines. Then come tests (steps 5–9, and the unverified items above, as automated suites), then the roadmap.

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+import { RedirectIfSignedIn } from "@/app/_components/redirect-if-signed-in";
 import { SignInForm } from "@/components/auth/sign-in-form";
 
 export const metadata: Metadata = {
@@ -10,6 +12,9 @@ export const metadata: Metadata = {
 export default function SignInPage() {
   return (
     <section className="container-narrow section-xl">
+      <Suspense fallback={null}>
+        <RedirectIfSignedIn />
+      </Suspense>
       <div className="mx-auto stack max-w-prose-sm gap-10">
         <header className="stack gap-2">
           <h1 className="heading-page">Sign in</h1>

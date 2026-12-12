@@ -30,20 +30,21 @@ Read docs/project/handoff.md, docs/project/progress.md and docs/plans/auth.md (i
 - `npm run auth:generate` overwrites `src/db/schema.ts`; only run for drift checks, then `git diff`.
 
 ## Watch-outs
-- Sign-up may fail on the Neon HTTP driver if Better Auth uses a transaction → switch to `drizzle-orm/neon-serverless`.
+- Sign-up works on the Neon HTTP driver. If a later feature needs real multi-statement transactions (e.g. checkout), switch `src/db/index.ts` to `drizzle-orm/neon-serverless`.
+- Claude Code's environment refuses one-off scripts that load `../.env.local`; DB-level checks belong in the test suite via an npm script.
 - In production with no email provider, sign-up and resend fail closed by design.
 - Locked accounts (100 failures) can only be unlocked by deleting the `signin:fail:` row until password reset exists (runbook in security-review.md).
 - `dotenv` is a devDependency imported by `next.config.ts`; move it to `dependencies` if a host strips dev deps.
 - Usage limits: Opus high is expensive. If a session runs out mid-phase, start a new one with the resume prompt above.
 
 ## Next prompts
-**Finish auth phase 4** (Opus, medium is fine):
+**Auth no-JS messages** (Opus, medium; small fix):
 ```
-Continue with Phase 4 of docs/plans/auth.md: docs and the full verification list. I will edit .env.example myself; tell me exactly what to add. Record results in Progress.
+Fix the open item from auth phase 4: in production with JavaScript off, the sign-in, sign-up and verify-email forms show no messages after submitting. Render those three pages at request time (or whatever the smallest correct fix is under Cache Components) without changing the rest of the site. Verify with a production build, JS on and off. Update docs/plans/auth.md Progress and docs/project/progress.md.
 ```
-**Tests** (Opus, high):
+**Tests** (Opus, high). Before this, the owner creates a free Neon branch for tests and adds its URL to `../.env.local` as `DATABASE_URL_TEST`:
 ```
-/test Set up a test framework (suggest Vitest unless there's a better fit for Next 16) and turn steps 5–9 of the verification list in docs/plans/auth.md into automated tests. Never weaken a test to make it pass; if something fails, report it.
+/test Set up a test framework (Vitest unless there's a better fit for Next 16). Tests that touch the database must use DATABASE_URL_TEST, never DATABASE_URL, loaded from ../.env.local by the test script itself (never read or print the file). Turn steps 5–9 of the verification list in docs/plans/auth.md into automated tests, including the checks phase 4 couldn't run: stored hash format, hashed verification value, expired link, lock at 100, 30-day absolute timeout, HIBP-down fallback. Clean up test data after each run. Never weaken a test to make it pass; report failures. Save the plan to docs/plans/tests.md, update docs/project/progress.md and roadmap.md at the end.
 ```
 **Bag + stock** (plan mode, Opus high):
 ```

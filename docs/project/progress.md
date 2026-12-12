@@ -17,6 +17,7 @@ Update this at the end of every step. Newest at the bottom.
 | 2026-12-12 | b0d1999 | Keep local agent skills (.agents/, .claude/, skills-lock.json) out of the repo |
 | 2026-12-12 | 122044d | Auth phase 2: server side |
 | 2026-12-12 | 9edd576 | Env loaded from ../.env.local outside the repo |
+| 2026-12-12 | 06c00a6 | Auth phase 3: UI; project handoff docs |
 
 ## Prompts used (from the video, adapted)
 1. Scaffold: "Set up a new Next.js ecommerce app in this folder using TypeScript, Tailwind, Better Auth, Drizzle ORM, and Postgres via Neon. Only create the initial project structure, dependencies, configuration, env example and minimal integrations. Do not build e-commerce features, full auth flows, schemas, UI, payments or deployment."
@@ -49,6 +50,16 @@ Update this at the end of every step. Newest at the bottom.
 - Fixed: React 19 form reset blanked name/email after a failed sign-up; show-password toggle alignment.
 - Known gaps: signed-in users aren't redirected away from /sign-in and /sign-up; verification tokens appear in Next's request log lines (already an open item); app role grant on auth_throttle is in phase 4.
 
+## Auth phase 4 (docs + full verification), 2026-12-12
+- Signed-in users are redirected from /sign-in and /sign-up to / (works without JS via meta refresh, in dev and production).
+- Docs: security-review.md (OWASP 2025 + API 2023 tables, Authentication section with control mapping, 8-char deviation record, sessions, tokens, event catalogue, unlock runbook, open items), database-roles.md (auth_throttle grant), CLAUDE.md security rules.
+- Full verification list run: typecheck, lint, lint probe, schema drift, build, HTTP surface, password policy, verification flow, enumeration, pre-takeover, throttles, sessions, production without email provider, log scan. 44/45 flow checks passed first time; the failure was fixed (below). Details in `docs/plans/auth.md` → Progress → Phase 4.
+- Fixed: context check let email-derived passwords through (leet mapping mismatch); false `auth.error` lines during `next build` (session helper caught Next's prerender interrupt).
+- Found, not fixed: in production, with JS off, auth forms work but show no messages (prerendered shell returned after the POST). Dev-only `FAILED_TO_GET_SESSION` once on a sign-out POST.
+- Not verified (direct DB access refused in Claude's environment): app-role grant on auth_throttle, stored hash format, verification value hashed, expired link, lock at 100, 30-day absolute timeout, HIBP-down fallback.
+- Test accounts `v4-r1-*@example.com` and `quillonmarshr1@example.com` left in the DB (delete SQL in the plan's Progress).
+- Cyber Essentials wording for the 8-char deviation still to be confirmed against the official PDF.
+
 ## Current state (2026-12-12)
-- Phase 3 built and verified, awaiting commit.
-- Next: phase 4 (docs + full verification), including the signed-in redirect for /sign-in and /sign-up. Owner edits `.env.example` himself.
+- **Auth complete** (phases 1–4), phase 4 awaiting commit. Owner to: add `.env.example` lines, run the auth_throttle grant check, delete test accounts.
+- Next: tests (Vitest), covering verification steps 5–9 and the DB-only checks above.
