@@ -21,7 +21,7 @@ npm run dev
 - `src/lib/auth.ts` — Better Auth server instance (Drizzle adapter)
 - `src/lib/auth-client.ts` — Better Auth React client
 - `src/app/api/auth/[...all]/route.ts` — Better Auth route handler
-- `drizzle.config.ts` — drizzle-kit config (reads `.env.local`)
+- `drizzle.config.ts` — drizzle-kit config (reads `../.env.local`)
 
 ## Scripts
 

@@ -1,4 +1,9 @@
+import { config as loadEnv } from "dotenv";
 import type { NextConfig } from "next";
+
+// The env file lives one level above the repo (never inside it). Load it before
+// anything reads process.env so server code and NEXT_PUBLIC_ inlining see it.
+loadEnv({ path: "../.env.local", quiet: true });
 
 const isDev = process.env.NODE_ENV === "development";
 const servesHttps = (process.env.NEXT_PUBLIC_APP_URL ?? "").startsWith("https://");

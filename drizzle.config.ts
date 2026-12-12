@@ -1,7 +1,8 @@
 import { config } from "dotenv";
 import { defineConfig } from "drizzle-kit";
 
-config({ path: ".env.local" });
+// The env file lives outside the repo, one level up.
+config({ path: "../.env.local", quiet: true });
 
 export default defineConfig({
   schema: ["./src/db/schema.ts", "./src/db/catalog-schema.ts", "./src/db/security-schema.ts"],

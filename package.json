@@ -11,9 +11,9 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
-    "auth:generate": "auth generate --config src/lib/auth.ts --output src/db/schema.ts",
+    "auth:generate": "node --env-file=../.env.local node_modules/auth/dist/index.mjs generate --config src/lib/auth.ts --output src/db/schema.ts",
     "typecheck": "tsc --noEmit",
-    "db:seed": "tsx --env-file=.env.local src/db/seed.ts"
+    "db:seed": "tsx --env-file=../.env.local src/db/seed.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
