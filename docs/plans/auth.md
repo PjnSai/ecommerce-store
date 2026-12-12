@@ -517,3 +517,60 @@ I'll report what passed and anything that didn't. Steps 5–9 can become `/test`
 - `src/app/actions/auth.ts`.
 - `next.config.ts`: tracing include for `src/lib/data/common-passwords.txt` and `/verify-email` headers.
 - Typecheck, lint, and the `auth:generate` drift check (needs `.env.local`).
+
+### Phase 2: Server side (done, 2026-12-12; awaiting review and commit)
+
+**Done**
+- `src/lib/auth.ts`:
+  - `emailAndPassword`: `enabled`, `requireEmailVerification: true`, `autoSignIn: false`, min 8 and max 256 (UTF-16 units; our code-point check is the one that applies), custom scrypt `password.hash`/`verify`, and `onExistingUserSignUp` (logs, and emails the owner of a verified account);
+  - `emailVerification`: `sendOnSignUp: true`, `sendOnSignIn: false`, `autoSignInAfterVerification: false`. `sendVerificationEmail` ignores Better Auth's JWT and calls our `issueVerificationLink`;
+  - `databaseHooks.user.create.after` logging, `logger: betterAuthLogger`, `advanced.backgroundTasks.handler: after`;
+  - the email and verification modules (which import `server-only`) are loaded with dynamic `import()` inside callbacks, so the CLI never loads them;
+  - session values unchanged (7 d sliding, daily refresh, 10 min fresh window). Comments note that the cookie cache stays off and the 30-day cap lives in `session.ts`.
+- `src/app/api/auth/[...all]/route.ts`: default-deny. Only `GET /api/auth/ok` reaches Better Auth; everything else is a 404 with `no-store`, matched on exact paths.
+- `src/lib/auth-client.ts` deleted. Nothing imported it.
+- `src/lib/email-verification.ts`:
+  - `issueVerificationLink`: 256-bit secret, SHA-256 stored in `verification`, 24 h, replaces the previous link in one statement, never throws;
+  - `sendExistingAccountNotice`, `resendVerificationFor` (only unverified accounts get a link);
+  - `findPendingUser`, `isVerificationTokenValid`, `consumeVerificationToken` (atomic `DELETE … RETURNING`), `credentialHash`, `markEmailVerified`;
+  - `deleteUnverifiedUser`, used when signing up over an unverified account; `maybePruneUnverified` (about 1%, more than 7 days old, plus expired links).
+- `src/app/actions/auth.ts`, with `signUp`, `confirmEmail`, `resendVerification`, `signIn` and `signOut`, as designed:
+  - in-memory gate, then database throttles; throttle errors fail closed;
+  - honeypot; explicit sign-up body (API3);
+  - the same answer on every path, with a 1 s floor for sign-up and resend; emails sent in `after()`;
+  - confirm checks the link before the password, and wrong passwords count toward the lock;
+  - unknown email, wrong password and an unconfirmed account all get "failed"; an unconfirmed account also gets a fresh link via `after()`;
+  - the previous session is revoked after a successful sign-in;
+  - `redirect` is always called outside `try`.
+- `next.config.ts`:
+  - `outputFileTracingIncludes` for `/sign-up` covers the blocklist file;
+  - `/verify-email` gets `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow`.
+
+**Changes from the plan text**
+- **No `Cache-Control: no-store` header for `/verify-email` in `next.config.ts`.** Next's docs say `next.config` can't set `Cache-Control` for pages; production overwrites it. The token-reading part of the page renders dynamically, which Next serves as non-cacheable. Check the response headers in Phase 4.
+- Better Auth's built-in rate-limit rules were kept, not removed. They guard whatever the allowlist exposes, and a comment explains that Server Actions use `throttle.ts`.
+
+**Checks run**
+- `npm run typecheck`: pass. `npm run lint`: pass, 0 problems.
+- **Drift check.** `auth generate --config src/lib/auth.ts --output src/db/schema.ts --yes` ran with a dummy, unreachable `DATABASE_URL`, because generation doesn't query the database.
+  - The CLI loaded the new `auth.ts`, with `next/server` and the lazy imports.
+  - The only diff was the hand-written 3-line header comment the generator drops. No table or column changes. The file was restored with `git checkout`.
+  - `drizzle-kit generate`: "No schema changes, nothing to migrate".
+- Runtime script (calls the route handler directly):
+  - `APIError` `body.code` is `EMAIL_NOT_VERIFIED` / `INVALID_EMAIL_OR_PASSWORD`, as `signIn` expects;
+  - `GET /ok` returns 200 `{"ok":true}`;
+  - these GETs return 404: `/get-session`, `/verify-email?token=x`, `/ok/`, `//ok`, `/%6Fk`, `/list-sessions`;
+  - these POSTs return 404 with `no-store`: `/sign-in/email`, `/sign-up/email`, `/sign-out`, `/send-verification-email`, `/update-user`, `/change-password`, `/ok`;
+  - Better Auth's own warning ("Base URL is not set", expected without env) came out through the redacting logger as an `auth.library` JSON line.
+
+**Not verified yet (needs a database, Phase 4)**
+- Every flow end to end: the actions, throttle SQL, verification-token SQL, the lock, and pruning.
+- Whether Better Auth's `runWithTransaction` works with the `neon-http` driver during sign-up. It has no interactive transactions; check the first real sign-up.
+
+**Blockers and notes for the next session**
+- **`.env.local` still isn't in the project root.** There's a `.env.local` in the parent folder (`Coding Practice/.env.local`, last modified 14 Nov). It wasn't read, used or moved. Next.js and `drizzle.config.ts` only load `.env.local` from the project root, and none of the variables are set in the shell either. If that is the intended file, move it into the project root (and check it has `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_SECRET`). Then confirm that `npm run db:migrate` reports `0002_auth_throttle` as applied. Phase 3's visual check and Phase 4's verification need it.
+
+**Next: Phase 3 (UI)**
+- `/sign-in`, `/sign-up` and `/verify-email` pages and the `src/components/auth/*` forms: password field with show/hide, honeypot, "Keep me signed in", resend form, confirm form.
+- Header account slots, popover and drawer changes in `layout.tsx` and `site-header.tsx`.
+- Typecheck, lint, and a visual check with the build-ui checklist (needs `.env.local`).

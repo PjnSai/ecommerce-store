@@ -61,6 +61,11 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "16kb",
     },
   },
+  // The sign-up action reads the common-password blocklist from disk
+  // (src/lib/password-policy.ts); make sure it ships with that route.
+  outputFileTracingIncludes: {
+    "/sign-up": ["./src/lib/data/common-passwords.txt"],
+  },
   images: {
     qualities: [75],
     remotePatterns: [
@@ -69,7 +74,21 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      {
+        // Email confirmation links carry a token in the query string: never
+        // send it on in a Referer, and keep the page out of search indexes.
+        // (Cache-Control can't be set here for pages; Next overrides it. The
+        // token-reading part of the page renders dynamically, which Next
+        // serves as non-cacheable.)
+        source: "/verify-email",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+    ];
   },
   turbopack: {
     rules: {
